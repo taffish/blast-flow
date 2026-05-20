@@ -1,8 +1,8 @@
 [package]
 name = "blast-flow"
 kind = "flow"
-version = "0.1.0"
-release = 2
+version = "0.2.0"
+release = 1
 license = "Apache-2.0"
 main = "src/main.taf"
 
@@ -10,7 +10,7 @@ main = "src/main.taf"
 domain = "bio"
 categories = ["sequence-search", "alignment", "workflow", "genomics", "proteomics"]
 keywords = ["blast-flow", "blast", "blast+", "makeblastdb", "blastn", "blastp", "blastx", "tblastn", "tblastx", "local-database", "sequence-alignment"]
-description = "Focused TAFFISH flow that builds a local BLAST+ database from FASTA with makeblastdb, then runs one BLAST+ search command against it."
+description = "Focused TAFFISH flow that builds a local BLAST+ database from FASTA, runs one BLAST+ search command, and writes results plus provenance into a single output directory."
 
 [repository]
 url = "https://github.com/taffish/blast-flow"

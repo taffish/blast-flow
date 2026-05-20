@@ -2,11 +2,26 @@
 
 TAFFISH flow for a common local [NCBI BLAST+](https://blast.ncbi.nlm.nih.gov/)
 workflow: build a BLAST database from a FASTA file with `makeblastdb`, then
-search it with a BLAST+ search command.
+search it with one BLAST+ search command. Version `0.2.0-r1` uses the standard
+flow output-directory contract and writes provenance files for each run.
 
-This flow depends on `taf-blast` 2.17.0-r1. It does not package BLAST+ itself;
-instead, it composes the already published TAFFISH BLAST app with an exact
-versioned dependency.
+## Package
+
+```text
+name: blast-flow
+command: taf-blast-flow
+version: 0.2.0-r1
+kind: flow
+dependency: taf-blast 2.17.0-r1
+upstream tool: NCBI BLAST+ through the taf-blast dependency
+```
+
+The flow does not package BLAST+ directly. It composes the already published
+`taf-blast` app with an exact dependency:
+
+```text
+taf-blast = 2.17.0-r1
+```
 
 ## Installation
 
@@ -20,24 +35,18 @@ taf install blast-flow
 Install the exact release:
 
 ```sh
-taf install blast-flow 0.1.0-r2
+taf install blast-flow 0.2.0-r1
 ```
 
-For local testing before the flow is published to the public index:
+For local testing before publication:
 
 ```sh
 taf install --from .
 ```
 
-Installing the flow also installs its declared dependency:
-
-```text
-taf-blast = 2.17.0-r1
-```
-
 ## Usage
 
-Show TAFFISH app help:
+Show the flow help:
 
 ```sh
 taf-blast-flow --help
@@ -46,12 +55,15 @@ taf-blast-flow --help
 Run the default nucleotide workflow:
 
 ```sh
-taf-blast-flow --db-fasta subjects.fa --query query.fa --out hits.tsv
-taf-blast-flow -d subjects.fa -q query.fa -o hits.tsv
+taf-blast-flow \
+  --db-fasta subjects.fa \
+  --query query.fa \
+  --outdir blast-out
 ```
 
-This builds a nucleotide BLAST database at `blast-flow-db/blastdb`, then runs
-`blastn` and writes tabular output to `hits.tsv`.
+This builds a nucleotide BLAST database under
+`blast-out/02_intermediate/blastdb/`, runs `blastn`, and writes tabular hits to
+`blast-out/03_results/blast_hits.tsv`.
 
 Use a richer tabular output format:
 
@@ -59,7 +71,7 @@ Use a richer tabular output format:
 taf-blast-flow \
   --db-fasta subjects.fa \
   --query query.fa \
-  --out hits.tsv \
+  --outdir blast-out \
   --outfmt "6 qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore"
 ```
 
@@ -69,7 +81,7 @@ Use a BLAST task for short nucleotide queries:
 taf-blast-flow \
   --db-fasta subjects.fa \
   --query short_query.fa \
-  --out short_hits.tsv \
+  --outdir short-out \
   --blast-extra="-task blastn-short"
 ```
 
@@ -80,7 +92,7 @@ taf-blast-flow \
   --program blastp \
   --db-fasta proteins.fa \
   --query query_proteins.fa \
-  --out protein_hits.tsv
+  --outdir protein-out
 ```
 
 Run translated nucleotide queries against a protein database:
@@ -90,30 +102,29 @@ taf-blast-flow \
   --program blastx \
   --db-fasta proteins.fa \
   --query transcripts.fa \
-  --out translated_hits.tsv
-```
-
-Run protein queries against a translated nucleotide database:
-
-```sh
-taf-blast-flow \
-  --program tblastn \
-  --db-fasta transcripts.fa \
-  --query proteins.fa \
-  --out protein_vs_transcripts.tsv
+  --outdir translated-out
 ```
 
 ## Arguments
 
 ```text
--d, --db-fasta PATH  required; FASTA file used by makeblastdb
--q, --query PATH     required; FASTA query file used by the search command
--p, --program NAME   blastn, blastp, blastx, tblastn, or tblastx; default: blastn
---dbtype TYPE        auto, nucl, or prot; default: auto
---db-prefix PFX      output prefix for database files; default: blast-flow-db/blastdb
--o, --out PATH       search result path; default: blast-flow.out.tsv
--f, --outfmt FMT     BLAST+ output format; default: 6
--t, --threads N      BLAST+ search threads; default: 1
+-d, --db-fasta PATH       required; FASTA used by makeblastdb
+-q, --query PATH          required; FASTA query file used by the search command
+--outdir DIR              required; all generated files are written here
+-p, --program NAME        blastn, blastp, blastx, tblastn, or tblastx
+                          default: blastn
+--dbtype TYPE             auto, nucl, or prot
+                          default: auto
+--db-name NAME            database basename inside 02_intermediate/blastdb/
+                          default: blastdb
+--result-name NAME        result filename inside 03_results/
+                          default: blast_hits.tsv
+-f, --outfmt FMT          BLAST+ output format
+                          default: 6
+-t, --threads N           BLAST+ search threads
+                          default: 1
+--force                   reuse an existing output directory by replacing only
+                          blast-flow's standard generated subdirectories/files
 ```
 
 Advanced passthrough arguments:
@@ -127,8 +138,41 @@ When an extra argument value starts with `-`, prefer the equals form so TAFFISH
 treats the whole string as the value:
 
 ```sh
-taf-blast-flow --db-fasta subjects.fa --query query.fa --blast-extra="-task blastn-short"
+taf-blast-flow --db-fasta subjects.fa --query query.fa --outdir blast-out --blast-extra="-task blastn-short"
 ```
+
+## Output Directory
+
+`--outdir` is required. The directory must not already exist unless `--force`
+is set. All new flow-generated files are written under that directory:
+
+```text
+blast-out/
+  00_inputs/
+    input_files.tsv
+  01_logs/
+    flow.log
+    steps/
+      00_versions.log
+      01_makeblastdb.log
+      02_blast.log
+  02_intermediate/
+    blastdb/
+      blastdb.*
+  03_results/
+    blast_hits.tsv
+  04_reports/
+    commands.sh
+    versions.tsv
+    methods.txt
+    flow_summary.tsv
+  run.manifest.json
+```
+
+`commands.sh` records the two key TAFFISH dependency commands. `versions.tsv`
+records the flow version, `taf-blast` dependency version, and observed BLAST+
+runtime version. `run.manifest.json` records inputs, parameters, dependency
+versions, and output locations. `methods.txt` gives a short run description.
 
 ## Program Mapping
 
@@ -146,36 +190,45 @@ The flow checks mismatched manual values, such as `--program blastp --dbtype
 nucl`, and exits before running BLAST+. The automatic mapping is based only on
 the selected program; it does not inspect the FASTA files.
 
-Avoid whitespace in input, database prefix, and output paths. BLAST+
-command-line tools can handle some quoted paths, but `makeblastdb` is fragile
-around whitespace in filenames.
-
-## Package
-
-```text
-name: blast-flow
-command: taf-blast-flow
-version: 0.1.0-r2
-kind: flow
-dependency: taf-blast 2.17.0-r1
-```
-
 ## Flow Design
 
-The flow performs two steps:
+The flow performs three operational checks/steps:
 
 ```text
-1. taf-blast-v2.17.0-r1 makeblastdb -in DB_FASTA -dbtype TYPE -out DB_PREFIX
-2. taf-blast-v2.17.0-r1 PROGRAM -query QUERY -db DB_PREFIX -out OUT -outfmt OUTFMT
+1. taf-blast-v2.17.0-r1 blastn -version
+2. taf-blast-v2.17.0-r1 makeblastdb -in DB_FASTA -dbtype TYPE -out OUTDIR/02_intermediate/blastdb/DB_NAME
+3. taf-blast-v2.17.0-r1 PROGRAM -query QUERY -db OUTDIR/02_intermediate/blastdb/DB_NAME -out OUTDIR/03_results/RESULT_NAME -outfmt OUTFMT
 ```
 
-Database files are written under `--db-prefix` and kept on disk. The flow runs
-`makeblastdb` every time; it is a simple reproducible workflow, not a database
-cache manager.
+The database is rebuilt for each run. This flow is a small reproducible data
+path, not a persistent database cache manager.
+
+## Resources
+
+Small tests need 1 CPU, less than 1 GB RAM, and a few MB of disk. Real runs
+scale with the subject FASTA size, database type, BLAST output volume, and the
+selected program. Plan for disk space for both the generated database in
+`02_intermediate/blastdb/` and the final search output in `03_results/`.
+
+`--threads` controls the BLAST+ search step. `makeblastdb` is still run as a
+single database-build step through the `taf-blast` dependency.
+
+## Scope And Boundaries
+
+Use this flow when you want a simple, auditable local BLAST+ run from a FASTA
+subject database and one query FASTA file.
 
 Use `taf-blast` directly for workflows outside this boundary, including remote
 database downloads with `update_blastdb.pl`, `blastdbcmd` inspection, database
-aliasing, or complex multi-step BLAST database management.
+aliasing, persistent database management, batching many query/database pairs,
+or lower-level BLAST+ command control.
+
+The flow does not download sequence data, databases, or reference resources at
+runtime. It reads the FASTA inputs you provide and does not modify them.
+
+Avoid double quotes in input and output paths because `run.manifest.json` is
+written by a POSIX shell implementation. Avoid unusual shell metacharacters in
+advanced passthrough arguments unless you have inspected `commands.sh`.
 
 ## Upstream
 
@@ -191,29 +244,16 @@ Useful checks before publishing:
 
 ```sh
 taf check
-taf compile -- --db-fasta subjects.fa --query query.fa
+taf compile -- --db-fasta subjects.fa --query query.fa --outdir blast-out
 tests/smoke.sh
 taf publish --release --dry-run
 ```
 
-The smoke test uses tiny synthetic FASTA records, builds a temporary local
-BLAST database, runs `blastn -task blastn-short`, and checks for the expected
-`query1 -> subject1` hit. It does not download remote sequence data. By
-default it uses Docker through `TAFFISH_CONTAINER_BACKEND=docker`; set
-`TAFFISH_CONTAINER_BACKEND=podman` or another backend to override that.
-
-A similar manual runtime check can be run with tiny FASTA files:
-
-```sh
-printf ">subject1\nACGTACGTACGTACGTACGT\n" > subjects.fa
-printf ">query1\nACGTACGT\n" > query.fa
-taf-blast-flow \
-  --db-fasta subjects.fa \
-  --query query.fa \
-  --out hits.tsv \
-  --outfmt "6 qseqid sseqid pident length" \
-  --blast-extra="-task blastn-short"
-```
+The smoke test builds the flow, runs a tiny synthetic nucleotide example,
+creates a local BLAST database with `makeblastdb`, searches it with
+`blastn -task blastn-short`, checks the expected `query1 -> subject1` hit, and
+verifies the standard provenance files. It does not download remote sequence
+data and does not prove scientific correctness beyond that minimal path.
 
 The flow repository files are licensed under Apache-2.0. NCBI BLAST+ and the
 `taf-blast` dependency are distributed under their own upstream terms.
