@@ -21,7 +21,7 @@ RUN
 <taffish>
 set -eu
 
-flow_version="0.2.0-r1"
+flow_version="0.3.0-r1"
 db_fasta="::db-fasta::"
 query_fa="::query::"
 outdir="::outdir::"
@@ -34,6 +34,8 @@ threads="::threads::"
 force="::(--force)force?::"
 makeblastdb_extra="::makeblastdb-extra::"
 blast_extra="::blast-extra::"
+makeblastdb_step_args="::(@:)makeblastdb-step::"
+blast_step_args="::(@:)blast-step::"
 force_enabled=false
 case "$force" in
     T|t|true|TRUE|1)
@@ -97,7 +99,7 @@ fi
 [ -r "$db_fasta" ] || die "--db-fasta is not readable: $db_fasta"
 [ -r "$query_fa" ] || die "--query is not readable: $query_fa"
 
-case "$db_fasta$query_fa$outdir$db_name$result_name$outfmt$makeblastdb_extra$blast_extra" in
+case "$db_fasta$query_fa$outdir$db_name$result_name$outfmt$makeblastdb_extra$blast_extra$makeblastdb_step_args$blast_step_args" in
     *'"'*)
         die 'arguments must not contain double quotes because run.manifest.json is written by a POSIX shell implementation.'
         ;;
@@ -162,10 +164,16 @@ makeblastdb_cmd="taf-blast-v2.17.0-r1 makeblastdb -in $(shell_quote "$db_fasta")
 if [ -n "$makeblastdb_extra" ]; then
     makeblastdb_cmd="$makeblastdb_cmd $makeblastdb_extra"
 fi
+if [ -n "$makeblastdb_step_args" ]; then
+    makeblastdb_cmd="$makeblastdb_cmd $makeblastdb_step_args"
+fi
 
 blast_cmd="taf-blast-v2.17.0-r1 $program -query $(shell_quote "$query_fa") -db $(shell_quote "$db_prefix") -out $(shell_quote "$result_path") -outfmt $(shell_quote "$outfmt") -num_threads $(shell_quote "$threads")"
 if [ -n "$blast_extra" ]; then
     blast_cmd="$blast_cmd $blast_extra"
+fi
+if [ -n "$blast_step_args" ]; then
+    blast_cmd="$blast_cmd $blast_step_args"
 fi
 
 {
@@ -195,14 +203,14 @@ fi
 makeblastdb_log="$steps_dir/01_makeblastdb.log"
 printf '%s\trunning makeblastdb\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$flow_log"
 if [ "$dbtype" = "nucl" ]; then
-    if [[taf: taf-blast-v2.17.0-r1 makeblastdb -in '"::db-fasta::"' -dbtype nucl -out '"::outdir::/02_intermediate/blastdb/::db-name::"' ::makeblastdb-extra::]] > "$makeblastdb_log" 2>&1; then
+    if [[taf: taf-blast-v2.17.0-r1 makeblastdb -in '"::db-fasta::"' -dbtype nucl -out '"::outdir::/02_intermediate/blastdb/::db-name::"' ::makeblastdb-extra:: ::(@:)makeblastdb-step::]] > "$makeblastdb_log" 2>&1; then
         :
     else
         echo "blast-flow: makeblastdb failed; see $makeblastdb_log" >&2
         exit 1
     fi
 else
-    if [[taf: taf-blast-v2.17.0-r1 makeblastdb -in '"::db-fasta::"' -dbtype prot -out '"::outdir::/02_intermediate/blastdb/::db-name::"' ::makeblastdb-extra::]] > "$makeblastdb_log" 2>&1; then
+    if [[taf: taf-blast-v2.17.0-r1 makeblastdb -in '"::db-fasta::"' -dbtype prot -out '"::outdir::/02_intermediate/blastdb/::db-name::"' ::makeblastdb-extra:: ::(@:)makeblastdb-step::]] > "$makeblastdb_log" 2>&1; then
         :
     else
         echo "blast-flow: makeblastdb failed; see $makeblastdb_log" >&2
@@ -212,7 +220,7 @@ fi
 
 blast_log="$steps_dir/02_blast.log"
 printf '%s\trunning %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$program" >> "$flow_log"
-if [[taf: taf-blast-v2.17.0-r1 '"::program::"' -query '"::query::"' -db '"::outdir::/02_intermediate/blastdb/::db-name::"' -out '"::outdir::/03_results/::result-name::"' -outfmt '"::outfmt::"' -num_threads '"::threads::"' ::blast-extra::]] > "$blast_log" 2>&1; then
+if [[taf: taf-blast-v2.17.0-r1 '"::program::"' -query '"::query::"' -db '"::outdir::/02_intermediate/blastdb/::db-name::"' -out '"::outdir::/03_results/::result-name::"' -outfmt '"::outfmt::"' -num_threads '"::threads::"' ::blast-extra:: ::(@:)blast-step::]] > "$blast_log" 2>&1; then
     printf 'blast-flow: %s completed successfully\n' "$program" >> "$blast_log"
 else
     echo "blast-flow: $program failed; see $blast_log" >&2
@@ -261,7 +269,9 @@ completed_at=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
     printf '    "db_name": "%s",\n' "$(json_escape "$db_name")"
     printf '    "result_name": "%s",\n' "$(json_escape "$result_name")"
     printf '    "makeblastdb_extra": "%s",\n' "$(json_escape "$makeblastdb_extra")"
-    printf '    "blast_extra": "%s"\n' "$(json_escape "$blast_extra")"
+    printf '    "makeblastdb_step_args": "%s",\n' "$(json_escape "$makeblastdb_step_args")"
+    printf '    "blast_extra": "%s",\n' "$(json_escape "$blast_extra")"
+    printf '    "blast_step_args": "%s"\n' "$(json_escape "$blast_step_args")"
     printf '  },\n'
     printf '  "dependencies": [\n'
     printf '    {"name": "taf-blast", "version": "2.17.0-r1"},\n'

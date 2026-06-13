@@ -26,7 +26,7 @@ if ! command -v taf-blast-v2.17.0-r1 >/dev/null 2>&1; then
     exit 127
 fi
 
-TAFFISH_CONTAINER_BACKEND=${TAFFISH_CONTAINER_BACKEND:-docker}
+TAFFISH_CONTAINER_BACKEND=${TAFFISH_CONTAINER_BACKEND:-podman}
 export TAFFISH_CONTAINER_BACKEND
 
 tmpdir=$(mktemp -d "/private/tmp/taf-blast-flow-smoke.XXXXXX")
@@ -62,15 +62,15 @@ taf check
 echo "[SMOKE] taf build"
 taf build
 
-flow_cmd="$project_dir/target/taf-blast-flow-v0.2.0-r1"
+flow_cmd="$project_dir/target/taf-blast-flow-v0.3.0-r1"
 if [ ! -x "$flow_cmd" ]; then
     echo "smoke: built flow command is missing or not executable: $flow_cmd" >&2
     exit 1
 fi
 
 echo "[SMOKE] help and version"
-"$flow_cmd" --help | grep -F 'taf-blast-flow 0.2.0-r1' >/dev/null
-"$flow_cmd" --version | grep -F '0.2.0-r1' >/dev/null
+"$flow_cmd" --help | grep -F 'taf-blast-flow 0.3.0-r1' >/dev/null
+"$flow_cmd" --version | grep -F '0.3.0-r1' >/dev/null
 taf-blast-v2.17.0-r1 --version | grep -F '2.17.0-r1' >/dev/null
 
 echo "[SMOKE] makeblastdb + blastn"
@@ -80,7 +80,8 @@ cd "$run_dir"
     --query "$query_fa" \
     --outdir "$outdir" \
     --outfmt "6 qseqid sseqid pident length" \
-    --blast-extra="-task blastn-short"
+    @makeblastdb-step: -parse_seqids @: \
+    @blast-step: -task blastn-short @:
 cd "$project_dir"
 
 top_entries=$(find "$run_dir" -mindepth 1 -maxdepth 1 -exec basename {} \; | sort | tr '\n' ' ')
@@ -122,9 +123,13 @@ test -s "$outdir/run.manifest.json"
 
 grep -F 'taf-blast-v2.17.0-r1 makeblastdb' "$outdir/04_reports/commands.sh" >/dev/null
 grep -F 'taf-blast-v2.17.0-r1 blastn' "$outdir/04_reports/commands.sh" >/dev/null
-grep -F 'blast-flow	0.2.0-r1	taffish flow' "$outdir/04_reports/versions.tsv" >/dev/null
+grep -F -- '-parse_seqids' "$outdir/04_reports/commands.sh" >/dev/null
+grep -F -- '-task blastn-short' "$outdir/04_reports/commands.sh" >/dev/null
+grep -F 'blast-flow	0.3.0-r1	taffish flow' "$outdir/04_reports/versions.tsv" >/dev/null
 grep -F 'taf-blast	2.17.0-r1	taffish dependency' "$outdir/04_reports/versions.tsv" >/dev/null
-grep -F '"flow_version": "0.2.0-r1"' "$outdir/run.manifest.json" >/dev/null
+grep -F '"flow_version": "0.3.0-r1"' "$outdir/run.manifest.json" >/dev/null
+grep -F '"makeblastdb_step_args": "-parse_seqids"' "$outdir/run.manifest.json" >/dev/null
+grep -F '"blast_step_args": "-task blastn-short"' "$outdir/run.manifest.json" >/dev/null
 grep -F '"path": "03_results/blast_hits.tsv"' "$outdir/run.manifest.json" >/dev/null
 grep -F 'hit_rows	1' "$outdir/04_reports/flow_summary.tsv" >/dev/null
 

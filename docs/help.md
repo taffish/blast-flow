@@ -1,4 +1,4 @@
-taf-blast-flow 0.2.0-r1
+taf-blast-flow 0.3.0-r1
 
 TAFFISH flow for a local BLAST+ run: build a BLAST database from a FASTA file
 with makeblastdb, then search it with one BLAST+ search command.
@@ -37,8 +37,15 @@ Flow arguments:
                        blast-flow's standard generated paths
 
 Advanced passthrough arguments:
-  --makeblastdb-extra "ARGS"  Extra arguments appended to makeblastdb
-  --blast-extra "ARGS"        Extra arguments appended to the search command
+  Optional expert slots for native BLAST+ parameters. They default to empty
+  and are not needed for normal use.
+
+  @makeblastdb-step: ... @:  Extra arguments appended to makeblastdb
+  @blast-step: ... @:        Extra arguments appended to the search command
+
+Compatibility passthrough arguments:
+  --makeblastdb-extra "ARGS"  Legacy extra arguments appended to makeblastdb
+  --blast-extra "ARGS"        Legacy extra arguments appended to search
 
 Output directory:
   OUTDIR/00_inputs/input_files.tsv
@@ -62,7 +69,7 @@ Examples:
     --query short.fa \
     --outdir short-out \
     --outfmt "6 qseqid sseqid pident length evalue bitscore" \
-    --blast-extra="-task blastn-short"
+    @blast-step: -task blastn-short @:
 
   taf-blast-flow \
     --program blastp \
@@ -86,10 +93,15 @@ Notes:
     run.manifest.json are written for provenance.
   - --dbtype auto is based on --program; it does not inspect FASTA molecule
     types.
-  - When an extra argument value starts with "-", prefer the equals form, such
-    as --blast-extra="-task blastn-short".
+  - @makeblastdb-step: and @blast-step: are appended after the legacy
+    --makeblastdb-extra and --blast-extra values.
+  - When using legacy extra argument values that start with "-", prefer the
+    equals form, such as --blast-extra="-task blastn-short".
   - Use taf-blast directly for remote database downloads, blastdbcmd
     inspection, database aliasing, persistent database management, or batching.
+
+Detailed documentation:
+  https://github.com/taffish/blast-flow
 
 Dependency:
   taf-blast: 2.17.0-r1

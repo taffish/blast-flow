@@ -2,15 +2,16 @@
 
 TAFFISH flow for a common local [NCBI BLAST+](https://blast.ncbi.nlm.nih.gov/)
 workflow: build a BLAST database from a FASTA file with `makeblastdb`, then
-search it with one BLAST+ search command. Version `0.2.0-r1` uses the standard
-flow output-directory contract and writes provenance files for each run.
+search it with one BLAST+ search command. Version `0.3.0-r1` keeps the standard
+flow output-directory contract and adds step-scoped expert passthrough slots
+for native BLAST+ parameters.
 
 ## Package
 
 ```text
 name: blast-flow
 command: taf-blast-flow
-version: 0.2.0-r1
+version: 0.3.0-r1
 kind: flow
 dependency: taf-blast 2.17.0-r1
 upstream tool: NCBI BLAST+ through the taf-blast dependency
@@ -35,7 +36,7 @@ taf install blast-flow
 Install the exact release:
 
 ```sh
-taf install blast-flow 0.2.0-r1
+taf install blast-flow 0.3.0-r1
 ```
 
 For local testing before publication:
@@ -82,7 +83,7 @@ taf-blast-flow \
   --db-fasta subjects.fa \
   --query short_query.fa \
   --outdir short-out \
-  --blast-extra="-task blastn-short"
+  @blast-step: -task blastn-short @:
 ```
 
 Run a protein query against a protein database:
@@ -127,15 +128,45 @@ taf-blast-flow \
                           blast-flow's standard generated subdirectories/files
 ```
 
-Advanced passthrough arguments:
+Advanced per-step passthrough:
 
 ```text
---makeblastdb-extra "ARGS"  appended to makeblastdb
---blast-extra "ARGS"        appended to the selected BLAST+ search command
+@makeblastdb-step: ... @:  appended to makeblastdb
+@blast-step: ... @:        appended to the selected BLAST+ search command
 ```
 
-When an extra argument value starts with `-`, prefer the equals form so TAFFISH
-treats the whole string as the value:
+Most users should rely on the stable parameters above. These `@step:` slots are
+empty by default and only affect the named BLAST+ call site when explicitly
+supplied. They are intended for native BLAST+ options that the flow does not
+model as top-level arguments:
+
+```sh
+taf-blast-flow \
+  --db-fasta subjects.fa \
+  --query short_query.fa \
+  --outdir short-out \
+  @blast-step: -task blastn-short @:
+```
+
+The general syntax is documented in the
+[TAFFISH Flow Developer Guide (English)](https://github.com/taffish/taffish-docs/blob/main/en/taf-flow-developer-guide.en.md)
+and [TAFFISH Flow 开发者指南（中文）](https://github.com/taffish/taffish-docs/blob/main/zh/taf-flow-developer-guide.cn.md).
+
+| Slot | Native call site | Typical use | Caution |
+| --- | --- | --- | --- |
+| `@makeblastdb-step: ... @:` | `makeblastdb` | Add indexing or parsing options such as `-parse_seqids` | Do not change flow-managed database output paths. |
+| `@blast-step: ... @:` | `blastn`, `blastp`, `blastx`, `tblastn`, or `tblastx` | Add native search options such as `-task blastn-short`, `-max_target_seqs`, or scoring controls | Do not change flow-managed `-query`, `-db`, `-out`, `-outfmt`, or thread arguments unless you also accept the downstream provenance/reporting risk. |
+
+Compatibility passthrough arguments are retained from `0.2.0-r1`:
+
+```text
+--makeblastdb-extra "ARGS"  appended to makeblastdb before @makeblastdb-step
+--blast-extra "ARGS"        appended to the search command before @blast-step
+```
+
+Prefer the new `@step:` syntax for new workflows. If a legacy extra argument
+value starts with `-`, use the equals form so TAFFISH treats the whole string as
+the value:
 
 ```sh
 taf-blast-flow --db-fasta subjects.fa --query query.fa --outdir blast-out --blast-extra="-task blastn-short"
@@ -196,8 +227,8 @@ The flow performs three operational checks/steps:
 
 ```text
 1. taf-blast-v2.17.0-r1 blastn -version
-2. taf-blast-v2.17.0-r1 makeblastdb -in DB_FASTA -dbtype TYPE -out OUTDIR/02_intermediate/blastdb/DB_NAME
-3. taf-blast-v2.17.0-r1 PROGRAM -query QUERY -db OUTDIR/02_intermediate/blastdb/DB_NAME -out OUTDIR/03_results/RESULT_NAME -outfmt OUTFMT
+2. taf-blast-v2.17.0-r1 makeblastdb -in DB_FASTA -dbtype TYPE -out OUTDIR/02_intermediate/blastdb/DB_NAME [--makeblastdb-extra] [@makeblastdb-step]
+3. taf-blast-v2.17.0-r1 PROGRAM -query QUERY -db OUTDIR/02_intermediate/blastdb/DB_NAME -out OUTDIR/03_results/RESULT_NAME -outfmt OUTFMT [--blast-extra] [@blast-step]
 ```
 
 The database is rebuilt for each run. This flow is a small reproducible data
@@ -226,9 +257,10 @@ or lower-level BLAST+ command control.
 The flow does not download sequence data, databases, or reference resources at
 runtime. It reads the FASTA inputs you provide and does not modify them.
 
-Avoid double quotes in input and output paths because `run.manifest.json` is
-written by a POSIX shell implementation. Avoid unusual shell metacharacters in
-advanced passthrough arguments unless you have inspected `commands.sh`.
+Avoid double quotes in input paths, output paths, legacy extra arguments, and
+`@step:` arguments because `run.manifest.json` is written by a POSIX shell
+implementation. Avoid unusual shell metacharacters in advanced passthrough
+arguments unless you have inspected `commands.sh`.
 
 ## Upstream
 
@@ -251,8 +283,9 @@ taf publish --release --dry-run
 
 The smoke test builds the flow, runs a tiny synthetic nucleotide example,
 creates a local BLAST database with `makeblastdb`, searches it with
-`blastn -task blastn-short`, checks the expected `query1 -> subject1` hit, and
-verifies the standard provenance files. It does not download remote sequence
+`blastn -task blastn-short` through `@blast-step:`, checks the expected
+`query1 -> subject1` hit, verifies the standard provenance files, and checks
+that the new `@step:` values are recorded. It does not download remote sequence
 data and does not prove scientific correctness beyond that minimal path.
 
 The flow repository files are licensed under Apache-2.0. NCBI BLAST+ and the
